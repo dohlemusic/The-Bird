@@ -14,7 +14,7 @@ int knobPinAssignment[KnobType::COUNT] = {A0, A1, A2, A3};
 enum class PedalState {RUNNING, KNOB_ASSIGNMENT};
 PedalState currentState = PedalState::RUNNING;
 
-constexpr float maxCutoffFrequency = 20000.f;
+constexpr float maxCutoffFrequency = 28000.f;
 constexpr float minCutoffFrequency = 500.f;
 constexpr long refreshMs = 10;
 constexpr float refreshRate = 1.f / (refreshMs * 0.001f);
@@ -56,7 +56,7 @@ void AudioCallback(float** in, float** out, size_t size) {
 		out[0] = out[1];
 	} else
 	{
-		DAISY.SetAudioBlockSize(64);
+		DAISY.SetAudioBlockSize(16);
 		out[0] = in[0];
 		out[1] = in[1];
 	}
