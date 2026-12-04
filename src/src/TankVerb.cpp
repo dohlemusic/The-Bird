@@ -1,13 +1,6 @@
 #include "TankVerb.h"
 
-#include <cstring>
-
-TankVerb::TankVerb() : mCurrentNumDelays(NUM_DELAYS),
-					   mMaxDelayNumber(NUM_DELAYS),
-					   mMaxRoomSize(0),
-					   mCurrentRoomSize(0)
-{
-}
+#include <algorithm>
 
 bool TankVerb::init(float *memory, size_t samplesPerDelay)
 {
@@ -24,14 +17,14 @@ bool TankVerb::init(float *memory, size_t samplesPerDelay)
 	return true;
 }
 
-void TankVerb::setNumDelays(unsigned int num_delays)
+void TankVerb::setNumDelays(size_t numDelays)
 {
-	if (num_delays > mMaxDelayNumber)
+	if (numDelays == 0 || numDelays > mDelays.size())
 	{
 		return;
 	}
 
-	mCurrentNumDelays = num_delays;
+	mCurrentNumDelays = numDelays;
 }
 
 void TankVerb::setCutoff(float cutoffFrequency)
@@ -42,18 +35,14 @@ void TankVerb::setCutoff(float cutoffFrequency)
 	}
 }
 
-void TankVerb::setLength(unsigned length)
+void TankVerb::setLength(size_t length)
 {
 	if (mMaxRoomSize == 0)
 	{
 		return; // not initialised yet
 	}
 
-	if (length >= mMaxRoomSize)
-	{
-		length = mMaxRoomSize - 1;
-	}
-	mCurrentRoomSize = length;
+	mCurrentRoomSize = std::min(length, mMaxRoomSize - 1);
 	updateLengths();
 }
 
@@ -66,8 +55,8 @@ void TankVerb::updateLengths()
 
 	const float room = static_cast<float>(mCurrentRoomSize);
 	const float minLength = mSpread * room;
-	const float step = mMaxDelayNumber > 1u ? (room - minLength) / static_cast<float>(mMaxDelayNumber - 1u) : 0.f;
-	for (unsigned int i = 0u; i < mMaxDelayNumber; ++i)
+	const float step = (room - minLength) / static_cast<float>(mDelays.size() - 1);
+	for (size_t i = 0; i < mDelays.size(); ++i)
 	{
 		mDelays[i].setLength(room - static_cast<float>(i) * step);
 	}
@@ -75,39 +64,36 @@ void TankVerb::updateLengths()
 
 void TankVerb::setGain(float gain)
 {
-	for (unsigned int i = 0u; i < mMaxDelayNumber; ++i)
+	for (auto &delay : mDelays)
 	{
-		mDelays[i].setGain(gain);
+		delay.setGain(gain);
 	}
 }
 
 void TankVerb::setSpread(float spread)
 {
-	if (spread > 0.95)
-		spread = 1.0;
-	if (spread < 0.0)
-		spread = 0.0;
-
-	mSpread = spread;
+	// Potentiometers rarely reach their maximum, so snap the top end to 1
+	// to make the "all lengths equal" sound reachable
+	mSpread = spread > 0.95f ? 1.f : std::max(spread, 0.f);
 	updateLengths();
 }
 
-void TankVerb::update(const float *const input, float *output, unsigned count)
+void TankVerb::update(const float *input, float *output, size_t count)
 {
 	if (input == nullptr || output == nullptr || count != AUDIO_BLOCK_SIZE)
 	{
 		return;
 	}
 
-	memset(output, 0.f, AUDIO_BLOCK_SIZE * sizeof(float));
-	const float denominator = 1.f / static_cast<float>(mCurrentNumDelays);
+	std::fill(output, output + AUDIO_BLOCK_SIZE, 0.f);
+	const float scale = 1.f / static_cast<float>(mCurrentNumDelays);
 	for (size_t d = 0; d < mCurrentNumDelays; ++d)
 	{
-		mDelays[d].update(input, tmp, AUDIO_BLOCK_SIZE);
+		mDelays[d].update(input, mScratch, AUDIO_BLOCK_SIZE);
 
 		for (size_t i = 0; i < AUDIO_BLOCK_SIZE; ++i)
 		{
-			output[i] += tmp[i] * denominator;
+			output[i] += mScratch[i] * scale;
 		}
 	}
 }

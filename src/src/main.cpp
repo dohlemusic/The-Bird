@@ -2,14 +2,15 @@
 #include <DaisyDSP.h>
 #include <AudioClass.h>
 
-#include "filters/AntiJitterFilter.h"
-#include "TankVerb.h"
+#include "AssignButton.h"
+#include "DspCommon.h"
 #include "FootSwitch.h"
+#include "TankVerb.h"
 
 enum KnobType {FEEDBACK, LENGTH, SPREAD, CUTOFF, COUNT};
-int lastKnobState[KnobType::COUNT] = {0};
 constexpr int knobDefaultPins[KnobType::COUNT] = {A0, A1, A2, A3};
 int knobPinAssignment[KnobType::COUNT] = {A0, A1, A2, A3};
+int lastKnobState[KnobType::COUNT] = {0};
 
 enum class PedalState {RUNNING, KNOB_ASSIGNMENT};
 PedalState currentState = PedalState::RUNNING;
@@ -18,7 +19,6 @@ constexpr float maxCutoffFrequency = 28000.f;
 constexpr float minCutoffFrequency = 500.f;
 constexpr long refreshMs = 10;
 constexpr float refreshRate = 1.f / (refreshMs * 0.001f);
-constexpr float refreshPeriod = 1.f / refreshRate;
 constexpr long readResolution = 16;
 constexpr float resolutionScaleFactor = 1 << readResolution;
 
@@ -27,33 +27,28 @@ constexpr int EXPRESSION_PIN = A6;
 constexpr int FOOT_SW = D20;
 constexpr int LED_PIN = D19;
 
-const float maxJitterAmount = 0.0007f;
-AntiJitterFilter kKnobRoomSizeAntiJitter(maxJitterAmount);
-AntiJitterFilter kKnobSpreadAntiJitter(maxJitterAmount);
-AntiJitterFilter kKnobFrequencyAntiJitter(maxJitterAmount);
-
 DaisyHardware hw;
 TankVerb tankVerb;
+FootSwitch footSwitch(FOOT_SW, INPUT_PULLDOWN, refreshRate);
+AssignButton assignButton(ASSIGN_SW, INPUT_PULLDOWN);
 
 // Delay memory lives in the 64 MB external SDRAM; internal RAM_D1 is only 512 KB.
 // SDRAM is NOLOAD and not usable before DAISY.init(), so it is neither
 // zero-initialised nor constructed: TankVerb::init() clears it.
 static float DSY_SDRAM_BSS gDelayMemory[NUM_DELAYS * MAX_DELAY_LENGTH];
-FootSwitch footSwitch(FOOT_SW, INPUT_PULLDOWN, refreshRate);
 
-template <class T>
-T remap(T in, T inMin, T inMax, T outMin, T outMax)
+static float linToExp(float value)
 {
-  return (in - inMin) * (outMax - outMin) / (inMax - inMin) + outMin;
+	return expf(2 * value - 1.854f) - 0.1565f;
 }
 
-float linToExp(float value)
+// Knob position in <0, 1>
+static float readKnob(KnobType knob)
 {
-	return expf(2 * value - 1.854) - 0.1565;
+	return analogRead(knobPinAssignment[knob]) / resolutionScaleFactor;
 }
 
 void AudioCallback(float** in, float** out, size_t size) {
-	float osc_out, env_out;
 	if(footSwitch.getToggleState())
 	{
 		DAISY.SetAudioBlockSize(AUDIO_BLOCK_SIZE);
@@ -69,12 +64,10 @@ void AudioCallback(float** in, float** out, size_t size) {
 
 void setup() {
 	pinMode(LED_PIN, OUTPUT);
-	pinMode(ASSIGN_SW, INPUT_PULLDOWN);
 
 	analogReadResolution(readResolution);
 
-	// Initialize for Daisy seed at 48kHz
-	hw = DAISY.init(DAISY_SEED, AUDIO_SR_32K);
+	hw = DAISY.init(DAISY_SEED, AUDIO_SR_48K);
 
 	// Must come after DAISY.init() (SDRAM ready) and before DAISY.begin() (audio running)
 	tankVerb.init(gDelayMemory, MAX_DELAY_LENGTH);
@@ -91,20 +84,15 @@ void run() {
 		lastKnobState[i] = analogRead(knobDefaultPins[i]);
 	}
 
-	tankVerb.setGain(analogRead(knobPinAssignment[KnobType::FEEDBACK]) / (0.99f * resolutionScaleFactor));
+	tankVerb.setGain(readKnob(FEEDBACK) / 0.99f);
 
-	float cutoff = linToExp(analogRead(knobPinAssignment[KnobType::CUTOFF]) / resolutionScaleFactor);
-	cutoff = linToExp(cutoff); //harder slope
+	const float cutoff = linToExp(linToExp(readKnob(CUTOFF))); // applied twice for a harder slope
 	tankVerb.setCutoff(cutoff * maxCutoffFrequency + minCutoffFrequency);
 
-	float length = analogRead(knobPinAssignment[KnobType::LENGTH]) / resolutionScaleFactor;
-	length = linToExp(length);
-	length = remap(length, 0.f, 1.f, (float)MIN_DELAY_LENGTH, (float)MAX_DELAY_LENGTH);
-	tankVerb.setLength(length);
+	const float length = linToExp(readKnob(LENGTH));
+	tankVerb.setLength(lerp(length, MIN_DELAY_LENGTH, MAX_DELAY_LENGTH));
 
-	auto spread = analogRead(knobPinAssignment[KnobType::SPREAD]) / resolutionScaleFactor;
-	// add some extra value, because potentiometers rarely read their max possible value and we'd be missing out on a cool sound effect otherwise
-	tankVerb.setSpread(spread);
+	tankVerb.setSpread(readKnob(SPREAD));
 }
 
 void assignPedal() {
@@ -115,8 +103,8 @@ void assignPedal() {
 	}
 
 	for(int i=0; i<KnobType::COUNT; ++i) {
-		auto value = abs((long long)analogRead(knobPinAssignment[i]) - (long long)lastKnobState[i]);
-		if(value > 0.1f * resolutionScaleFactor) {
+		const int moved = abs(static_cast<int>(analogRead(knobPinAssignment[i])) - lastKnobState[i]);
+		if(moved > 0.1f * resolutionScaleFactor) {
 			// If this potentiometer was moved by a significant enough amount, map the foot pedal to this potentiometer
 			knobPinAssignment[i] = EXPRESSION_PIN;
 			currentState = PedalState::RUNNING;
@@ -127,12 +115,9 @@ void assignPedal() {
 
 void loop()
 {
-	if(digitalRead(ASSIGN_SW) == HIGH) {
-		if(currentState == PedalState::RUNNING) {
-			currentState = PedalState::KNOB_ASSIGNMENT;
-		} else {
-			currentState = PedalState::RUNNING;
-		}
+	assignButton.update();
+	if(assignButton.wasPressed()) {
+		currentState = currentState == PedalState::RUNNING ? PedalState::KNOB_ASSIGNMENT : PedalState::RUNNING;
 	}
 
 	if(currentState == PedalState::RUNNING) {

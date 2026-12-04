@@ -3,8 +3,6 @@
 
 #include <DaisyDSP.h>
 
-#include "DspCommon.h"
-
 class BucketBrigadeDelay
 {
 public:
@@ -26,14 +24,10 @@ public:
 	void reset();
 
 private:
-	static constexpr float kMinDelay = 2.f;
-	static constexpr float kSlew = 0.0005f;             // ~40 ms time constant
-	static constexpr float kMaxStep = 0.5f;             // caps bend at ~±1 octave
-	static constexpr float kVirtualStages = 8192.f;     // "character", independent of buffer size
+	static constexpr float kSlew = 0.0005f; // ~40 ms time constant
+	static constexpr float kMaxStep = 0.5f; // caps bend at ~±1 octave
 
-	static float softClip(float x);
 	float readInterp(float delay) const;
-	void updateFilter();
 	float maxDelay() const;
 
 	daisysp::Tone mFilter;
@@ -41,7 +35,8 @@ private:
 	size_t mSize = 0;
 	size_t mMask = 0;
 	size_t mWrite = 0;
-	float mDelay = 0, mTarget = 0;
+	float mDelay = 0.f;
+	float mTarget = 0.f;
 	float mGain = 0.5f;
 	float mUserCutoff = 20000.f;
 	bool mIsReset = true;
