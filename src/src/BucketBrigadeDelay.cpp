@@ -1,19 +1,44 @@
 #include "BucketBrigadeDelay.h"
+#include "DspCommon.h"
 
 #include <algorithm>
-#include <iterator>
 
 BucketBrigadeDelay::BucketBrigadeDelay()
 {
 	mFilter.Init(SAMPLE_RATE);
 	setGain(0.5f);
-	setLength(MAX_DELAY_LENGTH - 4);
-	mDelay = mTarget;
+}
+
+bool BucketBrigadeDelay::init(float *buffer, size_t size)
+{
+	const bool isPowerOfTwo = size != 0 && (size & (size - 1)) == 0;
+	if (buffer == nullptr || !isPowerOfTwo || size < 8)
+	{
+		mBuf = nullptr;
+		mSize = mMask = 0;
+		return false;
+	}
+
+	mBuf = buffer;
+	mSize = size;
+	mMask = size - 1;
+	mWrite = 0;
+	mTarget = mDelay = maxDelay();
+
+	mIsReset = false; // force the clear, the memory may hold garbage
+	reset();
+	return true;
+}
+
+float BucketBrigadeDelay::maxDelay() const
+{
+	// Keep a few samples of headroom for the interpolated read
+	return mSize > MIN_DELAY_LENGTH ? static_cast<float>(mSize - MIN_DELAY_LENGTH) : MIN_DELAY_LENGTH;
 }
 
 void BucketBrigadeDelay::setLength(float samples)
 {
-	mTarget = std::clamp(samples, kMinDelay, (float)(BUF_SIZE - 4));
+	mTarget = std::clamp(samples, (float)MIN_DELAY_LENGTH, maxDelay());
 }
 
 void BucketBrigadeDelay::setCutoff(float hz)
@@ -45,7 +70,7 @@ void BucketBrigadeDelay::update(const float *input, float *output, size_t blockS
 		mBuf[mWrite] = input[i] + wet * mGain;
 
 		// A trick to avoid using expensive modulo to wrap around the ring buffer
-		mWrite = (mWrite + 1) & MASK; 
+		mWrite = (mWrite + 1) & mMask;
 		
 		output[i] = 0.5f * (input[i] + wet);
 	}
@@ -55,7 +80,7 @@ void BucketBrigadeDelay::update(const float *input, float *output, size_t blockS
 void BucketBrigadeDelay::reset()
 {
 	if (mIsReset) return;
-	std::fill(std::begin(mBuf), std::end(mBuf), 0.f);
+	std::fill(mBuf, mBuf + mSize, 0.f);
 	mFilter.Init(SAMPLE_RATE);
 	mIsReset = true;
 }
@@ -69,10 +94,10 @@ float BucketBrigadeDelay::softClip(float x)
 float BucketBrigadeDelay::readInterp(float delay) const
 {
 	float pos = static_cast<float>(mWrite) - delay;
-	if (pos < 0.f) pos += BUF_SIZE;
+	if (pos < 0.f) pos += static_cast<float>(mSize);
 	const size_t i0 = static_cast<size_t>(pos);
 	const float frac = pos - static_cast<float>(i0);
-	return lerp(frac, mBuf[i0 & MASK], mBuf[(i0 + 1) & MASK]);
+	return lerp(frac, mBuf[i0 & mMask], mBuf[(i0 + 1) & mMask]);
 }
 
 void BucketBrigadeDelay::updateFilter()

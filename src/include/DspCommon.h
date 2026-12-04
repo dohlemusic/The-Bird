@@ -4,8 +4,8 @@
 static constexpr float SAMPLE_RATE = 48000;
 static constexpr size_t AUDIO_BLOCK_SIZE = 256;
 
-static constexpr size_t NUM_DELAYS = 4;
-static constexpr size_t MAX_DELAY_LENGTH = 16384;
+static constexpr size_t NUM_DELAYS = 8;
+static constexpr size_t MAX_DELAY_LENGTH = 65536;
 static constexpr size_t MIN_DELAY_LENGTH = 16;
 
 // Very similar to tanh in <-1, 1> range and decaying to 0 outside of that range

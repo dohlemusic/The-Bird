@@ -10,6 +10,13 @@ class BucketBrigadeDelay
 public:
 	BucketBrigadeDelay();
 
+	// Hands the delay its sample memory, which it borrows and never owns.
+	// size must be a power of two. The buffer is cleared here, so call this
+	// only once the memory is usable (e.g. after SDRAM init). Returns false
+	// if the buffer is unusable.
+	// Precondition: init() must be called before update() and reset()
+	bool init(float *buffer, size_t size);
+
 	// length in samples at the audio rate
 	void setLength(float samples);
 	void setCutoff(float hz);
@@ -19,8 +26,6 @@ public:
 	void reset();
 
 private:
-	static constexpr size_t BUF_SIZE = MAX_DELAY_LENGTH; // must be power of two
-	static constexpr size_t MASK = BUF_SIZE - 1;
 	static constexpr float kMinDelay = 2.f;
 	static constexpr float kSlew = 0.0005f;             // ~40 ms time constant
 	static constexpr float kMaxStep = 0.5f;             // caps bend at ~±1 octave
@@ -29,9 +34,12 @@ private:
 	static float softClip(float x);
 	float readInterp(float delay) const;
 	void updateFilter();
+	float maxDelay() const;
 
 	daisysp::Tone mFilter;
-	float mBuf[BUF_SIZE] = {};
+	float *mBuf = nullptr;
+	size_t mSize = 0;
+	size_t mMask = 0;
 	size_t mWrite = 0;
 	float mDelay = 0, mTarget = 0;
 	float mGain = 0.5f;

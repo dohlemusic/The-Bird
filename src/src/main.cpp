@@ -34,6 +34,11 @@ AntiJitterFilter kKnobFrequencyAntiJitter(maxJitterAmount);
 
 DaisyHardware hw;
 TankVerb tankVerb;
+
+// Delay memory lives in the 64 MB external SDRAM; internal RAM_D1 is only 512 KB.
+// SDRAM is NOLOAD and not usable before DAISY.init(), so it is neither
+// zero-initialised nor constructed: TankVerb::init() clears it.
+static float DSY_SDRAM_BSS gDelayMemory[NUM_DELAYS * MAX_DELAY_LENGTH];
 FootSwitch footSwitch(FOOT_SW, INPUT_PULLDOWN, refreshRate);
 
 template <class T>
@@ -70,6 +75,10 @@ void setup() {
 
 	// Initialize for Daisy seed at 48kHz
 	hw = DAISY.init(DAISY_SEED, AUDIO_SR_32K);
+
+	// Must come after DAISY.init() (SDRAM ready) and before DAISY.begin() (audio running)
+	tankVerb.init(gDelayMemory, MAX_DELAY_LENGTH);
+
 	DAISY.SetAudioBlockSize(AUDIO_BLOCK_SIZE);
 	DAISY.begin(AudioCallback);
 }
@@ -95,7 +104,7 @@ void run() {
 
 	auto spread = analogRead(knobPinAssignment[KnobType::SPREAD]) / resolutionScaleFactor;
 	// add some extra value, because potentiometers rarely read their max possible value and we'd be missing out on a cool sound effect otherwise
-	tankVerb.setSpread(spread + 0.02);
+	tankVerb.setSpread(spread);
 }
 
 void assignPedal() {
