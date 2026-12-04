@@ -5,6 +5,8 @@
 #include "AssignButton.h"
 #include "DspCommon.h"
 #include "FootSwitch.h"
+#include "filters/KnobSmoother.h"
+#include "TapTempo.h"
 #include "TankVerb.h"
 
 enum KnobType {FEEDBACK, LENGTH, SPREAD, CUTOFF, COUNT};
@@ -24,12 +26,14 @@ constexpr float resolutionScaleFactor = 1 << readResolution;
 
 constexpr int ASSIGN_SW = D22;
 constexpr int EXPRESSION_PIN = A6;
-constexpr int FOOT_SW = D20;
+constexpr int TAP_SW = D20;
+constexpr int BYPASS_SW = D21;
 constexpr int LED_PIN = D19;
 
 DaisyHardware hw;
 TankVerb tankVerb;
-FootSwitch footSwitch(FOOT_SW, INPUT_PULLDOWN, refreshRate);
+FootSwitch bypassSwitch(BYPASS_SW, INPUT_PULLDOWN, refreshRate);
+TapTempo tapTempo(TAP_SW, INPUT_PULLDOWN);
 AssignButton assignButton(ASSIGN_SW, INPUT_PULLDOWN);
 
 // Delay memory lives in the 64 MB external SDRAM; internal RAM_D1 is only 512 KB.
@@ -42,14 +46,18 @@ static float linToExp(float value)
 	return expf(2 * value - 1.854f) - 0.1565f;
 }
 
-// Knob position in <0, 1>
+// Raw knob position in <0, 1>
 static float readKnob(KnobType knob)
 {
 	return analogRead(knobPinAssignment[knob]) / resolutionScaleFactor;
 }
 
+// Filtered knob positions, refreshed once per run()
+KnobSmoother knobSmoothers[KnobType::COUNT];
+float knobs[KnobType::COUNT] = {0.f};
+
 void AudioCallback(float** in, float** out, size_t size) {
-	if(footSwitch.getToggleState())
+	if (true) //(bypassSwitch.getToggleState())
 	{
 		DAISY.SetAudioBlockSize(AUDIO_BLOCK_SIZE);
 		tankVerb.update(in[1], out[1], size);
@@ -76,23 +84,46 @@ void setup() {
 	DAISY.begin(AudioCallback);
 }
 
+// While tapped, the reverb length follows the tap tempo instead of the LENGTH knob.
+// Moving the LENGTH knob by more than this hands control back to the knob.
+constexpr float lengthKnobTakeover = 0.05f;
+bool tapTempoActive = false;
+float lengthKnobAtTap = 0.f;
+
 void run() {
-	footSwitch.update();
-	digitalWrite(LED_PIN, footSwitch.getToggleState());
+	bypassSwitch.update();
+	digitalWrite(LED_PIN, bypassSwitch.getToggleState());
+
+	for(int i=0; i<KnobType::COUNT; ++i) {
+		knobs[i] = knobSmoothers[i].update(readKnob(static_cast<KnobType>(i)));
+	}
+
+	tapTempo.update();
+	if(tapTempo.hasNewTempo()) {
+		tapTempoActive = true;
+		lengthKnobAtTap = knobs[LENGTH];
+	} else if(tapTempoActive && fabsf(knobs[LENGTH] - lengthKnobAtTap) > lengthKnobTakeover) {
+		tapTempoActive = false;
+	}
 
 	for(int i=0; i<KnobType::COUNT; ++i) {
 		lastKnobState[i] = analogRead(knobDefaultPins[i]);
 	}
 
-	tankVerb.setGain(readKnob(FEEDBACK) / 0.99f);
+	tankVerb.setGain(knobs[FEEDBACK] / 0.99f);
 
-	const float cutoff = linToExp(linToExp(readKnob(CUTOFF))); // applied twice for a harder slope
+	const float cutoff = linToExp(linToExp(knobs[CUTOFF])); // applied twice for a harder slope
 	tankVerb.setCutoff(cutoff * maxCutoffFrequency + minCutoffFrequency);
 
-	const float length = linToExp(readKnob(LENGTH));
-	tankVerb.setLength(lerp(length, MIN_DELAY_LENGTH, MAX_DELAY_LENGTH));
+	if(tapTempoActive) {
+		const float samples = tapTempo.getIntervalMs() * 0.001f * SAMPLE_RATE;
+		tankVerb.setLength(static_cast<size_t>(std::clamp(samples, static_cast<float>(MIN_DELAY_LENGTH), static_cast<float>(MAX_DELAY_LENGTH))));
+	} else {
+		const float length = linToExp(knobs[LENGTH]);
+		tankVerb.setLength(lerp(length, MIN_DELAY_LENGTH, MAX_DELAY_LENGTH));
+	}
 
-	tankVerb.setSpread(readKnob(SPREAD));
+	tankVerb.setSpread(knobs[SPREAD]);
 }
 
 void assignPedal() {

@@ -26,6 +26,10 @@ public:
 private:
 	static constexpr float kSlew = 0.0005f; // ~40 ms time constant
 	static constexpr float kMaxStep = 0.5f; // caps bend at ~±1 octave
+	// The bend itself is smoothed too (~5 ms), so a jump in the target length
+	// glides into the pitch bend instead of switching pitch abruptly.
+	// Must stay >= 4 * kSlew to avoid overshooting the target.
+	static constexpr float kRateSlew = 0.004f;
 
 	float readInterp(float delay) const;
 	float maxDelay() const;
@@ -37,6 +41,7 @@ private:
 	size_t mWrite = 0;
 	float mDelay = 0.f;
 	float mTarget = 0.f;
+	float mRate = 0.f; // current change of mDelay per sample
 	float mGain = 0.5f;
 	float mUserCutoff = 20000.f;
 	bool mIsReset = true;

@@ -74,7 +74,7 @@ void TankVerb::setSpread(float spread)
 {
 	// Potentiometers rarely reach their maximum, so snap the top end to 1
 	// to make the "all lengths equal" sound reachable
-	mSpread = spread > 0.95f ? 1.f : std::max(spread, 0.f);
+	mSpread = spread > 0.98f ? 1.f : std::max(spread, 0.f);
 	updateLengths();
 }
 
@@ -93,7 +93,7 @@ void TankVerb::update(const float *input, float *output, size_t count)
 
 		for (size_t i = 0; i < AUDIO_BLOCK_SIZE; ++i)
 		{
-			output[i] += mScratch[i] * scale;
+			output[i] += mScratch[i] * scale * 4;
 		}
 	}
 }

@@ -6,8 +6,8 @@ static constexpr float SAMPLE_RATE = 48000;
 static constexpr size_t AUDIO_BLOCK_SIZE = 256;
 
 static constexpr size_t NUM_DELAYS = 8;
-static constexpr size_t MAX_DELAY_LENGTH = 65536;
-static constexpr size_t MIN_DELAY_LENGTH = 16;
+static constexpr size_t MAX_DELAY_LENGTH = 65536 * 2;
+static constexpr size_t MIN_DELAY_LENGTH = 24;
 
 // Cubic soft clipper: tanh-like inside <-1, 1>, saturating at ±1 outside of it
 inline float softClip(float x)

@@ -23,6 +23,7 @@ bool BucketBrigadeDelay::init(float *buffer, size_t size)
 	mMask = size - 1;
 	mWrite = 0;
 	mTarget = mDelay = maxDelay();
+	mRate = 0.f;
 
 	mIsReset = false; // force the clear, the memory may hold garbage
 	reset();
@@ -61,8 +62,9 @@ void BucketBrigadeDelay::update(const float *input, float *output, size_t blockS
 	for (size_t i = 0; i < blockSize; ++i)
 	{
 		// Slew-limited delay time: this acts like the BBD pitch bend.
-		const float step = (mTarget - mDelay) * kSlew;
-		mDelay += std::clamp(step, -kMaxStep, kMaxStep);
+		const float step = std::clamp((mTarget - mDelay) * kSlew, -kMaxStep, kMaxStep);
+		mRate += (step - mRate) * kRateSlew;
+		mDelay += mRate;
 
 		float wet = softClip(readInterp(mDelay));
 		wet = mFilter.Process(wet);
