@@ -1,6 +1,8 @@
 #pragma once
 #include <cmath>
 
+namespace bird
+{
 // Cleans up a potentiometer reading in <0, 1> before it drives a sensitive
 // parameter (e.g. a delay length of 100k+ samples, where 0.1% of ADC noise is
 // already an audible pitch wobble).
@@ -49,3 +51,5 @@ private:
 	float mOutput = 0.f;
 	bool mInitialised = false;
 };
+
+} // namespace bird

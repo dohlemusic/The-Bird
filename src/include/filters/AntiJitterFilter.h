@@ -1,5 +1,7 @@
 #pragma once
 
+namespace bird
+{
 class AntiJitterFilter {
 	/*
 	* Helps supress cracking noise from potentiometers. If the newly fed value differs insignificantly
@@ -15,3 +17,5 @@ private:
 	float mThreshold;
 	float mLastValue = 0.f;
 };
+
+} // namespace bird

@@ -1,6 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
+namespace bird
+{
 class FootSwitch
 {
 public:
@@ -51,3 +53,5 @@ private:
 	float mTimerIncrement = 0;
 	float mMult = 0;
 };
+
+} // namespace bird

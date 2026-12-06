@@ -3,6 +3,8 @@
 
 #include <DaisyDSP.h>
 
+namespace bird
+{
 class BucketBrigadeDelay
 {
 public:
@@ -46,3 +48,5 @@ private:
 	float mUserCutoff = 20000.f;
 	bool mIsReset = true;
 };
+
+} // namespace bird

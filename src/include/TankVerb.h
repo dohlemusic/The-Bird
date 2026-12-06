@@ -5,6 +5,8 @@
 #include "BucketBrigadeDelay.h"
 #include "DspCommon.h"
 
+namespace bird
+{
 static_assert(NUM_DELAYS > 1, "TankVerb spreads lengths over at least two delay lines");
 
 class TankVerb
@@ -37,3 +39,5 @@ private:
 	std::array<BucketBrigadeDelay, NUM_DELAYS> mDelays;
 	float mScratch[AUDIO_BLOCK_SIZE]; // output of one delay line, per block
 };
+
+} // namespace bird

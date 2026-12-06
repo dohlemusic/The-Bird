@@ -3,6 +3,8 @@
 
 #include <algorithm>
 
+namespace bird
+{
 BucketBrigadeDelay::BucketBrigadeDelay()
 {
 	mFilter.Init(SAMPLE_RATE);
@@ -95,3 +97,5 @@ float BucketBrigadeDelay::readInterp(float delay) const
 	const float frac = pos - static_cast<float>(i0);
 	return lerp(frac, mBuf[i0 & mMask], mBuf[(i0 + 1) & mMask]);
 }
+
+} // namespace bird

@@ -1,5 +1,7 @@
 #include "filters/AntiJitterFilter.h"
 
+namespace bird
+{
 AntiJitterFilter::AntiJitterFilter(float threshold)
 {
 	mThreshold = threshold;
@@ -13,3 +15,5 @@ float AntiJitterFilter::update(float value)
 
 	return mLastValue;
 }
+
+} // namespace bird

@@ -1,6 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
+namespace bird
+{
 // Momentary push button that reports each press once (rising edge),
 // no matter how long it is held. Call update() regularly; the interval
 // between calls doubles as debounce.
@@ -36,3 +38,5 @@ private:
 	bool mLastState = false;
 	bool mJustPressed = false;
 };
+
+} // namespace bird

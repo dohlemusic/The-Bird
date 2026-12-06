@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cstddef>
 
+namespace bird
+{
 static constexpr float SAMPLE_RATE = 48000;
 static constexpr size_t AUDIO_BLOCK_SIZE = 256;
 
@@ -21,3 +23,5 @@ inline float lerp(float x, float y0, float y1)
 {
 	return y0 + x * (y1 - y0);
 }
+
+} // namespace bird

@@ -9,6 +9,8 @@
 #include "TapTempo.h"
 #include "TankVerb.h"
 
+namespace bird
+{
 enum KnobType {FEEDBACK, LENGTH, SPREAD, CUTOFF, COUNT};
 constexpr int knobDefaultPins[KnobType::COUNT] = {A0, A1, A2, A3};
 int knobPinAssignment[KnobType::COUNT] = {A0, A1, A2, A3};
@@ -90,14 +92,18 @@ constexpr float lengthKnobTakeover = 0.05f;
 bool tapTempoActive = false;
 float lengthKnobAtTap = 0.f;
 
-void run() {
+static void updateBypass() {
 	bypassSwitch.update();
 	digitalWrite(LED_PIN, bypassSwitch.getToggleState());
+}
 
+static void updateKnobs() {
 	for(int i=0; i<KnobType::COUNT; ++i) {
 		knobs[i] = knobSmoothers[i].update(readKnob(static_cast<KnobType>(i)));
 	}
+}
 
+static void updateTapTempo() {
 	tapTempo.update();
 	if(tapTempo.hasNewTempo()) {
 		tapTempoActive = true;
@@ -105,25 +111,40 @@ void run() {
 	} else if(tapTempoActive && fabsf(knobs[LENGTH] - lengthKnobAtTap) > lengthKnobTakeover) {
 		tapTempoActive = false;
 	}
+}
 
+// Snapshot of the physical knob positions, used by assignPedal() to detect which knob was moved
+static void recordKnobState() {
 	for(int i=0; i<KnobType::COUNT; ++i) {
 		lastKnobState[i] = analogRead(knobDefaultPins[i]);
 	}
+}
 
+static size_t computeReverbLength() {
+	if(tapTempoActive) {
+		const float samples = tapTempo.getIntervalMs() * 0.001f * SAMPLE_RATE;
+		return static_cast<size_t>(std::clamp(samples, static_cast<float>(MIN_DELAY_LENGTH), static_cast<float>(MAX_DELAY_LENGTH)));
+	}
+	const float length = linToExp(knobs[LENGTH]);
+	return static_cast<size_t>(lerp(length, MIN_DELAY_LENGTH, MAX_DELAY_LENGTH));
+}
+
+static void updateTankVerb() {
 	tankVerb.setGain(knobs[FEEDBACK] / 0.99f);
 
 	const float cutoff = linToExp(linToExp(knobs[CUTOFF])); // applied twice for a harder slope
 	tankVerb.setCutoff(cutoff * maxCutoffFrequency + minCutoffFrequency);
 
-	if(tapTempoActive) {
-		const float samples = tapTempo.getIntervalMs() * 0.001f * SAMPLE_RATE;
-		tankVerb.setLength(static_cast<size_t>(std::clamp(samples, static_cast<float>(MIN_DELAY_LENGTH), static_cast<float>(MAX_DELAY_LENGTH))));
-	} else {
-		const float length = linToExp(knobs[LENGTH]);
-		tankVerb.setLength(lerp(length, MIN_DELAY_LENGTH, MAX_DELAY_LENGTH));
-	}
-
+	tankVerb.setLength(computeReverbLength());
 	tankVerb.setSpread(knobs[SPREAD]);
+}
+
+void run() {
+	updateBypass();
+	updateKnobs();
+	updateTapTempo();
+	recordKnobState();
+	updateTankVerb();
 }
 
 void assignPedal() {
@@ -158,4 +179,17 @@ void loop()
 		assignPedal();
 		delay(refreshMs * 10);
 	}
+}
+
+} // namespace bird
+
+// Arduino entry points must live in the global namespace
+void setup()
+{
+	bird::setup();
+}
+
+void loop()
+{
+	bird::loop();
 }

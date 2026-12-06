@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+namespace bird
+{
 bool TankVerb::init(float *memory, size_t samplesPerDelay)
 {
 	for (size_t i = 0; i < mDelays.size(); ++i)
@@ -97,3 +99,5 @@ void TankVerb::update(const float *input, float *output, size_t count)
 		}
 	}
 }
+
+} // namespace bird

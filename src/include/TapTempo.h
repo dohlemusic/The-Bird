@@ -1,6 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
+namespace bird
+{
 // Momentary tap tempo switch. Call update() regularly; the interval between
 // calls doubles as debounce and sets the timing resolution.
 // The tempo is the average of the last few tap intervals. A pause longer than
@@ -82,3 +84,5 @@ private:
 	int mNextInterval = 0;
 	unsigned long mIntervalMs = 0;
 };
+
+} // namespace bird
