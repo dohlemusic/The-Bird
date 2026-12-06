@@ -50,7 +50,7 @@ void BucketBrigadeDelay::setCutoff(float hz)
 
 bool BucketBrigadeDelay::setGain(float g)
 {
-	if (g > 1.1f) return false;
+	if (g > 1.55f) return false;
 	mGain = g;
 	return true;
 }

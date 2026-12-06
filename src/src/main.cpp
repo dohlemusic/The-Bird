@@ -1,4 +1,5 @@
 #include "DaisyDuino.h"
+
 #include <DaisyDSP.h>
 #include <AudioClass.h>
 
@@ -16,14 +17,16 @@ constexpr int knobDefaultPins[KnobType::COUNT] = {A0, A1, A2, A3};
 int knobPinAssignment[KnobType::COUNT] = {A0, A1, A2, A3};
 int lastKnobState[KnobType::COUNT] = {0};
 
-enum class PedalState {RUNNING, KNOB_ASSIGNMENT};
-PedalState currentState = PedalState::RUNNING;
+// False while waiting for the user to pick which knob the foot pedal replaces
+bool isRunning = true;
 
 constexpr float maxCutoffFrequency = 28000.f;
 constexpr float minCutoffFrequency = 500.f;
 constexpr long refreshMs = 10;
+constexpr long assignBlinkMs = 200; // LED toggle interval while waiting for a knob to assign the pedal to
+constexpr long rangeBlinkMs = assignBlinkMs / 2; // LED toggle interval while calibrating the pedal range
 constexpr float refreshRate = 1.f / (refreshMs * 0.001f);
-constexpr long readResolution = 16;
+constexpr long readResolution = 10;
 constexpr float resolutionScaleFactor = 1 << readResolution;
 
 constexpr int ASSIGN_SW = D22;
@@ -48,9 +51,15 @@ static float linToExp(float value)
 	return expf(2 * value - 1.854f) - 0.1565f;
 }
 
-// Raw knob position in <0, 1>
+// Foot pedal position in <0, 1>, range-corrected by the assign button; refreshed once per loop()
+float pedalValue = 0.f;
+
+// Raw knob position in <0, 1>, or the foot pedal if it is assigned to this knob
 static float readKnob(KnobType knob)
 {
+	if(knobPinAssignment[knob] == EXPRESSION_PIN) {
+		return pedalValue;
+	}
 	return analogRead(knobPinAssignment[knob]) / resolutionScaleFactor;
 }
 
@@ -94,7 +103,15 @@ float lengthKnobAtTap = 0.f;
 
 static void updateBypass() {
 	bypassSwitch.update();
-	digitalWrite(LED_PIN, bypassSwitch.getToggleState());
+}
+
+static void updateLed() {
+	if(assignButton.getState() == AssignButton::ButtonState::LEARN_RANGE) {
+		// Blink while the pedal range is being calibrated
+		digitalWrite(LED_PIN, (millis() / rangeBlinkMs) % 2);
+	} else {
+		digitalWrite(LED_PIN, bypassSwitch.getToggleState());
+	}
 }
 
 static void updateKnobs() {
@@ -130,7 +147,7 @@ static size_t computeReverbLength() {
 }
 
 static void updateTankVerb() {
-	tankVerb.setGain(knobs[FEEDBACK] / 0.99f);
+	tankVerb.setGain(knobs[FEEDBACK] * 1.5f);
 
 	const float cutoff = linToExp(linToExp(knobs[CUTOFF])); // applied twice for a harder slope
 	tankVerb.setCutoff(cutoff * maxCutoffFrequency + minCutoffFrequency);
@@ -140,7 +157,9 @@ static void updateTankVerb() {
 }
 
 void run() {
+
 	updateBypass();
+	updateLed();
 	updateKnobs();
 	updateTapTempo();
 	recordKnobState();
@@ -159,25 +178,41 @@ void assignPedal() {
 		if(moved > 0.1f * resolutionScaleFactor) {
 			// If this potentiometer was moved by a significant enough amount, map the foot pedal to this potentiometer
 			knobPinAssignment[i] = EXPRESSION_PIN;
-			currentState = PedalState::RUNNING;
+			isRunning = true;
 			return;
 		}
 	}
 }
 
+void updateAssignButton() {
+	using ButtonState = AssignButton::ButtonState;
+	static ButtonState lastButtonState = ButtonState::RELEASED;
+
+	pedalValue = assignButton.update(analogRead(EXPRESSION_PIN) / resolutionScaleFactor);
+	const ButtonState buttonState = assignButton.getState();
+
+	if(buttonState != lastButtonState) {
+		if(buttonState == ButtonState::LEARN_KNOB) {
+			// Press: wait for a knob to be moved (continues after release)
+			isRunning = false;
+		} else if(buttonState == ButtonState::LEARN_RANGE) {
+			// Long press means the user is learning the pedal range, not picking a knob
+			isRunning = true;
+		}
+	}
+	lastButtonState = buttonState;
+}
+
 void loop()
 {
-	assignButton.update();
-	if(assignButton.wasPressed()) {
-		currentState = currentState == PedalState::RUNNING ? PedalState::KNOB_ASSIGNMENT : PedalState::RUNNING;
-	}
+	updateAssignButton();
 
-	if(currentState == PedalState::RUNNING) {
+	if(isRunning) {
 		run();
 		delay(refreshMs);
 	} else {
 		assignPedal();
-		delay(refreshMs * 10);
+		delay(assignBlinkMs);
 	}
 }
 
